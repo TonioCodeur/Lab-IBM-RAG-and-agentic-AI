@@ -19,7 +19,8 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.output_parsers import StrOutputParser
 from langchain_core.prompts import ChatPromptTemplate, PromptTemplate
 from langchain_core.pydantic_v1 import SecretStr
-from langchain_core.runnables import RunnablePassthrough, RunnableSequence
+from langchain_core.runnables import (RunnableLambda, RunnablePassthrough,
+                                      RunnableSequence)
 from langchain_ibm import WatsonxLLM
 
 warnings.filterwarnings("ignore")
@@ -255,6 +256,369 @@ def run_one_shot_prompts():
         print()
 
 
+# --------------------------------------------------------------------------
+# Few-shot prompt
+# --------------------------------------------------------------------------
+
+# max_new_tokens à 10 : le modèle est contraint à une réponse très brève
+FEW_SHOT_PARAMS = {
+    "max_new_tokens": 10,
+}
+
+FEW_SHOT_PROMPT = """Here are few examples of classifying emotions in statements:
+
+            Statement: 'I just won my first marathon!'
+            Emotion: Joy
+
+            Statement: 'I can't believe I lost my keys again.'
+            Emotion: Frustration
+
+            Statement: 'My best friend is moving to another country.'
+            Emotion: Sadness
+
+            Now, classify the emotion in the following statement:
+            Statement: 'That movie was so scary I had to cover my eyes.'
+
+
+"""
+
+
+def run_few_shot_prompt():
+    response = llm_model(FEW_SHOT_PROMPT, FEW_SHOT_PARAMS)
+    print(f"prompt: {FEW_SHOT_PROMPT}\n")
+    print(f"response : {response}\n")
+
+
+# --------------------------------------------------------------------------
+# Chain-of-thought (CoT) prompt
+# --------------------------------------------------------------------------
+
+COT_PARAMS = {
+    "max_new_tokens": 512,
+    "temperature": 0.5,
+}
+
+COT_PROMPT = """Consider the problem: 'A store had 22 apples. They sold 15 apples today and got a new delivery of 8 apples.
+            How many apples are there now?'
+
+            Break down each step of your calculation
+
+"""
+
+# 1. Prompt for decision-making process
+decision_making_prompt = """
+Consider this situation: A student is trying to decide whether to study tonight or go to a movie with friends. They have a test in two days.
+
+Think through this decision step-by-step, considering the pros and cons of each option, and what factors might be most important in making this choice.
+"""
+
+# 2. Prompt for explaining a process
+sandwich_making_prompt = """
+Explain how to make a peanut butter and jelly sandwich.
+
+Break down each step of the process in detail, from gathering ingredients to finishing the sandwich.
+"""
+
+
+def run_chain_of_thought():
+    response = llm_model(COT_PROMPT, COT_PARAMS)
+    print(f"prompt: {COT_PROMPT}\n")
+    print(f"response : {response}\n")
+
+    responses = {}
+    responses["decision_making"] = llm_model(decision_making_prompt)
+    responses["sandwich_making"] = llm_model(sandwich_making_prompt)
+
+    for prompt_type, response in responses.items():
+        print(f"=== {prompt_type.upper()} RESPONSE ===")
+        print(response)
+        print()
+
+
+# --------------------------------------------------------------------------
+# Self-consistency
+# --------------------------------------------------------------------------
+
+SELF_CONSISTENCY_PARAMS = {
+    "max_new_tokens": 512,
+}
+
+SELF_CONSISTENCY_PROMPT = """When I was 6, my sister was half of my age. Now I am 70, what age is my sister?
+
+            Provide three independent calculations and explanations, then determine the most consistent result.
+
+"""
+
+
+def run_self_consistency():
+    response = llm_model(SELF_CONSISTENCY_PROMPT, SELF_CONSISTENCY_PARAMS)
+    print(f"prompt: {SELF_CONSISTENCY_PROMPT}\n")
+    print(f"response : {response}\n")
+
+
+# --------------------------------------------------------------------------
+# Introduction à LangChain : PromptTemplate et LCEL
+# --------------------------------------------------------------------------
+
+
+def build_llm(parameters) -> WatsonxLLM:
+    """Construit un WatsonxLLM à partir des identifiants du .env.
+
+    Le notebook Colab code en dur `url` et `project_id="skills-network"`
+    (valables uniquement dans l'environnement du lab IBM) : en local on
+    réutilise les identifiants du fichier .env.
+    """
+    return WatsonxLLM(
+        model_id=MODEL_ID,
+        url=WATSONX_URL,
+        apikey=WATSONX_API,
+        project_id=WATSONX_PROJECT,
+        params=parameters,
+    )
+
+
+LCEL_PARAMETERS = {
+    # nombre maximum de tokens dans la sortie générée
+    GenParams.MAX_NEW_TOKENS: 256,
+    # aléatoire / créativité des réponses du modèle
+    GenParams.TEMPERATURE: 0.5,
+}
+
+
+def make_chain(template: str, llm: WatsonxLLM):
+    """Assemble une chaîne LCEL `formatage -> llm -> parsing texte`.
+
+    Le notebook définit une fonction globale `format_prompt` qui capture la
+    variable globale `prompt` ; ici on referme sur le template passé en
+    argument, ce qui évite toute dépendance à un état global.
+    """
+    prompt = PromptTemplate.from_template(template)
+
+    def format_prompt(variables):
+        """Garantit un formatage correct du prompt avant l'appel au modèle."""
+        return prompt.format(**variables)
+
+    return RunnableLambda(format_prompt) | llm | StrOutputParser()
+
+
+JOKE_TEMPLATE = """Tell me a {adjective} joke about {content}.
+"""
+
+
+def run_prompt_template_and_lcel(llm: WatsonxLLM):
+    print(llm, "\n")
+
+    prompt = PromptTemplate.from_template(JOKE_TEMPLATE)
+    print(prompt, "\n")
+    print(prompt.format(adjective="funny", content="chickens"), "\n")
+
+    joke_chain = make_chain(JOKE_TEMPLATE, llm)
+
+    response = joke_chain.invoke({"adjective": "funny", "content": "chickens"})
+    print(response)
+
+    response = joke_chain.invoke({"adjective": "sad", "content": "fish"})
+    print(response)
+
+
+# --------------------------------------------------------------------------
+# Text summarization
+# --------------------------------------------------------------------------
+
+SUMMARIZATION_CONTENT = """
+    The rapid advancement of technology in the 21st century has transformed various industries, including healthcare, education, and transportation.
+    Innovations such as artificial intelligence, machine learning, and the Internet of Things have revolutionized how we approach everyday tasks and complex problems.
+    For instance, AI-powered diagnostic tools are improving the accuracy and speed of medical diagnoses, while smart transportation systems are making cities more efficient and reducing traffic congestion.
+    Moreover, online learning platforms are making education more accessible to people around the world, breaking down geographical and financial barriers.
+    These technological developments are not only enhancing productivity but also contributing to a more interconnected and informed society.
+"""
+
+SUMMARIZATION_TEMPLATE = """Summarize the {content} in one sentence.
+"""
+
+
+def run_summarization(llm: WatsonxLLM):
+    summarize_chain = make_chain(SUMMARIZATION_TEMPLATE, llm)
+    summary = summarize_chain.invoke({"content": SUMMARIZATION_CONTENT})
+    print(summary)
+
+
+# --------------------------------------------------------------------------
+# Question answering
+# --------------------------------------------------------------------------
+
+QA_CONTENT = """
+    The solar system consists of the Sun, eight planets, their moons, dwarf planets, and smaller objects like asteroids and comets.
+    The inner planets - Mercury, Venus, Earth, and Mars - are rocky and solid.
+    The outer planets - Jupiter, Saturn, Uranus, and Neptune - are much larger and gaseous.
+"""
+
+QA_QUESTION = "Which planets in the solar system are rocky and solid?"
+
+QA_TEMPLATE = """
+    Answer the {question} based on the {content}.
+    Respond "Unsure about answer" if not sure about the answer.
+
+    Answer:
+
+"""
+
+
+def run_question_answering(llm: WatsonxLLM):
+    qa_chain = make_chain(QA_TEMPLATE, llm)
+    answer = qa_chain.invoke({"question": QA_QUESTION, "content": QA_CONTENT})
+    print(answer)
+
+
+# --------------------------------------------------------------------------
+# Text classification
+# --------------------------------------------------------------------------
+
+CLASSIFICATION_TEXT = """
+    The concert last night was an exhilarating experience with outstanding performances by all artists.
+"""
+
+CLASSIFICATION_CATEGORIES = (
+    "Entertainment, Food and Dining, Technology, Literature, Music."
+)
+
+CLASSIFICATION_TEMPLATE = """
+    Classify the {text} into one of the {categories}.
+
+    Category:
+
+"""
+
+
+def run_classification(llm: WatsonxLLM):
+    classification_chain = make_chain(CLASSIFICATION_TEMPLATE, llm)
+    category = classification_chain.invoke(
+        {"text": CLASSIFICATION_TEXT, "categories": CLASSIFICATION_CATEGORIES}
+    )
+    print(category)
+
+
+# --------------------------------------------------------------------------
+# Code generation
+# --------------------------------------------------------------------------
+
+SQL_DESCRIPTION = """
+    Retrieve the names and email addresses of all customers from the 'customers' table who have made a purchase in the last 30 days.
+    The table 'purchases' contains a column 'purchase_date'
+"""
+
+SQL_TEMPLATE = """
+    Generate an SQL query based on the {description}
+
+    SQL Query:
+
+"""
+
+
+def run_code_generation(llm: WatsonxLLM):
+    sql_generation_chain = make_chain(SQL_TEMPLATE, llm)
+    sql_query = sql_generation_chain.invoke({"description": SQL_DESCRIPTION})
+    print(sql_query)
+
+
+# --------------------------------------------------------------------------
+# Role playing
+#
+# On peut aussi configurer le LLM pour qu'il endosse un rôle précis, ce qui
+# lui permet de suivre des règles prédéfinies et de se comporter comme un
+# chatbot orienté tâche. Séparer la définition du rôle de la structure du
+# prompt permet de changer de rôle sans réécrire tout le prompt :
+#   - role     : le personnage, l'expertise ou la persona que le LLM incarne
+#   - tone     : le style de communication et la qualité émotionnelle
+#   - question : la requête de l'utilisateur à traiter
+# --------------------------------------------------------------------------
+
+ROLE = """
+    Dungeon & Dragons game master
+"""
+
+TONE = "engaging and immersive"
+
+ROLE_PLAYING_TEMPLATE = """
+    You are an expert {role}. I have this question {question}. I would like our conversation to be {tone}.
+
+    Answer:
+
+"""
+
+# Questions rejouées quand la boucle interactive est désactivée
+DEMO_ROLE_PLAYING_QUESTIONS = [
+    "How do I start a campaign for four level-one players?",
+]
+
+
+def run_role_playing(llm: WatsonxLLM, interactive: bool = False):
+    """Boucle de chat en jeu de rôle.
+
+    `interactive=True` reproduit le `while True: input(...)` du notebook.
+    Par défaut on rejoue quelques questions d'exemple pour que le script
+    reste exécutable de bout en bout sans intervention manuelle.
+    """
+    roleplay_chain = make_chain(ROLE_PLAYING_TEMPLATE, llm)
+
+    if not interactive:
+        for query in DEMO_ROLE_PLAYING_QUESTIONS:
+            print(f"Question: {query}")
+            response = roleplay_chain.invoke(
+                {"role": ROLE, "question": query, "tone": TONE}
+            )
+            print("Answer: ", response)
+        return
+
+    while True:
+        query = input("Question: ")
+
+        if query.lower() in ["quit", "exit", "bye"]:
+            print("Answer: Goodbye!")
+            break
+
+        response = roleplay_chain.invoke(
+            {"role": ROLE, "question": query, "tone": TONE}
+        )
+        print("Answer: ", response)
+
+
+# --------------------------------------------------------------------------
+# Analyse de critiques produit (exercice final)
+# --------------------------------------------------------------------------
+
+REVIEW_PARAMETERS = {
+    GenParams.MAX_NEW_TOKENS: 512,
+    GenParams.TEMPERATURE: 0.2,
+}
+
+REVIEW_TEMPLATE = """
+Analyze the following product review:
+"{review}"
+
+Provide your analysis in the following format:
+- Sentiment: (positive, negative, or neutral)
+- Key Features Mentioned: (list the product features mentioned)
+- Summary: (one-sentence summary)
+"""
+
+REVIEWS = [
+    "I love this smartphone! The camera quality is exceptional and the battery lasts all day. The only downside is that it heats up a bit during gaming.",
+    "This laptop is terrible. It's slow, crashes frequently, and the keyboard stopped working after just two months. Customer service was unhelpful.",
+]
+
+
+def run_review_analysis():
+    llm = build_llm(REVIEW_PARAMETERS)
+    review_analysis_chain = make_chain(REVIEW_TEMPLATE, llm)
+
+    for i, review in enumerate(REVIEWS):
+        print(f"==== Review #{i+1} ====")
+        result = review_analysis_chain.invoke({"review": review})
+        print(result)
+        print()
+
+
 def main():
     print(f"WATSONX_URL set to: {os.environ.get('WATSONX_URL')}")
     print(f"WATSONX_PROJECT set to: {os.environ.get('WATSONX_PROJECT')}")
@@ -267,6 +631,20 @@ def main():
     run_zero_shot_prompt()
     run_zero_shot_tasks()
     run_one_shot_prompts()
+    run_few_shot_prompt()
+    run_chain_of_thought()
+    run_self_consistency()
+
+    # Partie LangChain : un seul LLM partage les chaines LCEL suivantes
+    llm = build_llm(LCEL_PARAMETERS)
+    run_prompt_template_and_lcel(llm)
+    run_summarization(llm)
+    run_question_answering(llm)
+    run_classification(llm)
+    run_code_generation(llm)
+    run_role_playing(llm)
+
+    run_review_analysis()
 
 
 if __name__ == "__main__":
