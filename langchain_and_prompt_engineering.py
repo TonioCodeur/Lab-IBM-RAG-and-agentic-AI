@@ -1,8 +1,7 @@
-"""LangChain & Prompt Engineering - labo IBM RAG and Agentic AI.
-
-Portage local du notebook Colab `LangchainAndPromtEngineering.ipynb`.
-Les identifiants watsonx sont lus depuis le fichier .env (jamais en clair ici).
-"""
+# LangChain & Prompt Engineering - labo IBM RAG and Agentic AI.
+#
+# Portage local du notebook Colab `LangchainAndPromtEngineering.ipynb`.
+# Les identifiants watsonx sont lus depuis le fichier .env (jamais en clair ici).
 
 import os
 import warnings
@@ -10,17 +9,11 @@ from typing import Optional
 
 from dotenv import load_dotenv
 # IBM WatsonX imports
-from ibm_watsonx_ai.foundation_models import Model
-from ibm_watsonx_ai.foundation_models.utils.enums import ModelTypes
 from ibm_watsonx_ai.metanames import GenTextParamsMetaNames as GenParams
-from langchain.chains import \
-    LLMChain  # Still using this for backward compatibility
-from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.output_parsers import StrOutputParser
-from langchain_core.prompts import ChatPromptTemplate, PromptTemplate
+from langchain_core.prompts import PromptTemplate
 from langchain_core.pydantic_v1 import SecretStr
-from langchain_core.runnables import (RunnableLambda, RunnablePassthrough,
-                                      RunnableSequence)
+from langchain_core.runnables import RunnableLambda
 from langchain_ibm import WatsonxLLM
 
 warnings.filterwarnings("ignore")
@@ -30,16 +23,15 @@ load_dotenv()
 
 
 def get_env(nom: str) -> Optional[str]:
-    """Retourne la variable d'environnement `nom` (None si absente ou vide)."""
+    # Retourne la variable d'environnement `nom` (None si absente ou vide).
     return os.getenv(nom) or None
 
 
 def require_env(nom: str) -> str:
-    """Comme get_env(), mais garantit un `str` et lève une erreur si absente.
-
-    WatsonxLLM déclare `project_id: str` (non Optional) : lui passer un
-    `Optional[str]` provoque une erreur de type.
-    """
+    # Comme get_env(), mais garantit un `str` et lève une erreur si absente.
+    
+    # WatsonxLLM déclare `project_id: str` (non Optional) : lui passer un
+    # `Optional[str]` provoque une erreur de type.
     valeur = get_env(nom)
     if valeur is None:
         raise RuntimeError(
@@ -50,12 +42,11 @@ def require_env(nom: str) -> str:
 
 
 def get_secret_env(nom: str) -> Optional[SecretStr]:
-    """Retourne la variable d'environnement `nom` encapsulée dans un SecretStr.
-
-    WatsonxLLM déclare `url` et `apikey` en `Optional[SecretStr]` : le SecretStr
-    masque la valeur dans les logs, les tracebacks et les repr() du modèle.
-    Renvoie None si la variable est absente ou vide.
-    """
+    # Retourne la variable d'environnement `nom` encapsulée dans un SecretStr.
+    #
+    # WatsonxLLM déclare `url` et `apikey` en `Optional[SecretStr]` : le SecretStr
+    # masque la valeur dans les logs, les tracebacks et les repr() du modèle.
+    # Renvoie None si la variable est absente ou vide.
     valeur = get_env(nom)
     return SecretStr(valeur) if valeur else None
 
@@ -92,7 +83,7 @@ PROMPT_PARAMS = {
 
 
 def llm_model(prompt_txt, params=None):
-    """Envoie un prompt au modèle Granite via WatsonxLLM et retourne la réponse."""
+    # Envoie un prompt au modèle Granite via WatsonxLLM et retourne la réponse.
     default_params = dict(DEFAULT_PARAMS)
 
     if params:
@@ -362,12 +353,11 @@ def run_self_consistency():
 
 
 def build_llm(parameters) -> WatsonxLLM:
-    """Construit un WatsonxLLM à partir des identifiants du .env.
-
-    Le notebook Colab code en dur `url` et `project_id="skills-network"`
-    (valables uniquement dans l'environnement du lab IBM) : en local on
-    réutilise les identifiants du fichier .env.
-    """
+    # Construit un WatsonxLLM à partir des identifiants du .env.
+    #
+    # Le notebook Colab code en dur `url` et `project_id="skills-network"`
+    # (valables uniquement dans l'environnement du lab IBM) : en local on
+    # réutilise les identifiants du fichier .env.
     return WatsonxLLM(
         model_id=MODEL_ID,
         url=WATSONX_URL,
@@ -386,16 +376,15 @@ LCEL_PARAMETERS = {
 
 
 def make_chain(template: str, llm: WatsonxLLM):
-    """Assemble une chaîne LCEL `formatage -> llm -> parsing texte`.
-
-    Le notebook définit une fonction globale `format_prompt` qui capture la
-    variable globale `prompt` ; ici on referme sur le template passé en
-    argument, ce qui évite toute dépendance à un état global.
-    """
+    # Assemble une chaîne LCEL `formatage -> llm -> parsing texte`.
+    #
+    # Le notebook définit une fonction globale `format_prompt` qui capture la
+    # variable globale `prompt` ; ici on referme sur le template passé en
+    # argument, ce qui évite toute dépendance à un état global.
     prompt = PromptTemplate.from_template(template)
 
     def format_prompt(variables):
-        """Garantit un formatage correct du prompt avant l'appel au modèle."""
+        # Garantit un formatage correct du prompt avant l'appel au modèle.
         return prompt.format(**variables)
 
     return RunnableLambda(format_prompt) | llm | StrOutputParser()
@@ -553,12 +542,11 @@ DEMO_ROLE_PLAYING_QUESTIONS = [
 
 
 def run_role_playing(llm: WatsonxLLM, interactive: bool = False):
-    """Boucle de chat en jeu de rôle.
-
-    `interactive=True` reproduit le `while True: input(...)` du notebook.
-    Par défaut on rejoue quelques questions d'exemple pour que le script
-    reste exécutable de bout en bout sans intervention manuelle.
-    """
+    # Boucle de chat en jeu de rôle.
+    #
+    # `interactive=True` reproduit le `while True: input(...)` du notebook.
+    # Par défaut on rejoue quelques questions d'exemple pour que le script
+    # reste exécutable de bout en bout sans intervention manuelle.
     roleplay_chain = make_chain(ROLE_PLAYING_TEMPLATE, llm)
 
     if not interactive:
