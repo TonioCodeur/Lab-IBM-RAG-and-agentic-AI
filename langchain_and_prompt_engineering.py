@@ -22,33 +22,33 @@ warnings.filterwarnings("ignore")
 load_dotenv()
 
 
-def get_env(nom: str) -> Optional[str]:
-    # Retourne la variable d'environnement `nom` (None si absente ou vide).
-    return os.getenv(nom) or None
+def get_env(name: str) -> Optional[str]:
+    # Retourne la variable d'environnement `name` (None si absente ou vide).
+    return os.getenv(name) or None
 
 
-def require_env(nom: str) -> str:
+def require_env(name: str) -> str:
     # Comme get_env(), mais garantit un `str` et lève une erreur si absente.
-    
+    #
     # WatsonxLLM déclare `project_id: str` (non Optional) : lui passer un
     # `Optional[str]` provoque une erreur de type.
-    valeur = get_env(nom)
-    if valeur is None:
+    value = get_env(name)
+    if value is None:
         raise RuntimeError(
-            f"La variable d'environnement {nom} est absente ou vide : "
-            "vérifie le fichier .env du projet."
+            f"Environment variable {name} is missing or empty: "
+            "check the project .env file."
         )
-    return valeur
+    return value
 
 
-def get_secret_env(nom: str) -> Optional[SecretStr]:
-    # Retourne la variable d'environnement `nom` encapsulée dans un SecretStr.
+def get_secret_env(name: str) -> Optional[SecretStr]:
+    # Retourne la variable d'environnement `name` encapsulée dans un SecretStr.
     #
     # WatsonxLLM déclare `url` et `apikey` en `Optional[SecretStr]` : le SecretStr
     # masque la valeur dans les logs, les tracebacks et les repr() du modèle.
     # Renvoie None si la variable est absente ou vide.
-    valeur = get_env(nom)
-    return SecretStr(valeur) if valeur else None
+    value = get_env(name)
+    return SecretStr(value) if value else None
 
 
 # Identifiants watsonx lus depuis le .env (jamais écrits en clair dans le code)
@@ -59,7 +59,7 @@ WATSONX_PROJECT: str = require_env("WATSONX_PROJECT")
 
 if not all((WATSONX_URL, WATSONX_API)):
     raise RuntimeError(
-        "Le fichier .env doit définir WATSONX_URL et WATSONX_API."
+        "The .env file must define WATSONX_URL and WATSONX_API."
     )
 
 MODEL_ID = "ibm/granite-4-h-small"
@@ -610,7 +610,7 @@ def run_review_analysis():
 def main():
     print(f"WATSONX_URL set to: {os.environ.get('WATSONX_URL')}")
     print(f"WATSONX_PROJECT set to: {os.environ.get('WATSONX_PROJECT')}")
-    print("WATSONX_API chargée depuis .env (non affichée)\n")
+    print("WATSONX_API loaded from .env (not displayed)\n")
 
     # Valeurs d'exemple des paramètres de génération acceptés par watsonx
     print(GenParams().get_example_values(), "\n")
